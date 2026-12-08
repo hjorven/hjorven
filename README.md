@@ -5,6 +5,8 @@
   Wichtig: Zwischen den vier Karten darf kein Leerraum stehen, deshalb liegen die Zeilenumbrüche innerhalb der Tags.
 -->
 
+<p align="center">English | <a href="https://github.com/hjorven/hjorven/blob/main/README.de.md">Deutsch</a></p>
+
 <p align="center">
   <a href="https://hjorven.github.io/"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.gif"><source
