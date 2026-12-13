@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Baut die Grafiken für das GitHub-Profil (README.md) im Stil von hjorven.github.io.
+"""Baut die Grafiken für das GitHub-Profil (README.md) im Stil von jorven.de.
 
 Aufruf aus dem Profil-Repo:
-    python3 tools/build.py <pfad-zum-portfolio-repo> [--accent cobalt]
+    pip install numpy pillow
+    python3 tools/build.py <pfad-zum-portfolio-repo>
 
-Gelesen werden aus dem Portfolio-Repo: fonts/*.woff2, img/*.png (Gravuren der Karten),
-favicon.svg und tools/render.py (Raymarcher für die Titelfigur).
-Geschrieben wird nach assets/: Titelbild (animiert), vier Karten, zwei Überschriften und
-die Fußzeile, alles je einmal für das dunkle und das helle GitHub-Thema.
+Aus dem Portfolio-Repo (hjorven.github.io) kommen die Schriften (fonts/) und die Zeichen-Helfer
+aus tools/brand.py: Signatur, Höhenlinien, Mona Sans und Inter Tight.
+Geschrieben wird nach assets/: Titelbild (die Signatur zeichnet sich einmal), vier Karten,
+zwei Überschriften und die Fußzeile, alles je für das dunkle und das helle GitHub-Thema.
 
 Maßstab: entworfen wird in CSS-Pixeln, gespeichert in doppelter Auflösung.
-Ein Rasterpunkt ist 1 CSS-Pixel groß (2 x 2 Bildpixel), so wie bei den Karten der Seite.
 """
 import argparse
-import colorsys
-import re
 import sys
 from pathlib import Path
 
@@ -23,136 +21,121 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 S = 2             # Bildpixel pro CSS-Pixel
-DW = 800          # Entwurfsbreite in CSS-Pixeln. Das README ist auf dem Profil höchstens 846 breit, in der
-                  # Repo-Ansicht 830; 800 lässt Luft, damit zwei Karten auch in schmaleren Fenstern nebeneinander passen
-PAD = 3           # durchsichtiger Rand links und rechts: ergibt 6 px Abstand zwischen zwei Karten
-FRAMES = 24       # Bilder für eine halbe Umdrehung (nahtlos, wie auf der Seite)
-FRAME_MS = 120
+DW = 800          # Entwurfsbreite. Das README ist auf dem Profil höchstens 846 breit, in der Repo-Ansicht 830
+PAD = 3           # Rand links und rechts: ergibt 6 px Abstand zwischen zwei Karten
 
-# Akzentfarben der Seite: Farbton, Akzent, Schrift auf Akzent (None = dunkle Tinte)
-ACCENTS = {
-    "cobalt": (238, "#2424ff", "#ffffff"), "violet": (262, "#7a2cff", "#ffffff"),
-    "purple": (283, "#b02be3", "#ffffff"), "magenta": (331, "#ff2e93", None),
-    "crimson": (348, "#d6143c", "#ffffff"), "vermilion": (10, "#ee3a17", None),
-    "orange": (28, "#ff7a00", None), "gold": (44, "#f2b200", None),
-    "lime": (78, "#9bd400", None), "green": (135, "#1fb043", None),
-    "patina": (166, "#10b08b", None), "turquoise": (195, "#00a8dc", None),
-}
+# Farben wie auf jorven.de
+INK, CARD, DEEP, LINE = (15, 17, 13), (25, 28, 21), (18, 20, 15), (43, 48, 36)
+LIME, PAPER, MUTE, SOFT = (215, 255, 60), (239, 238, 230), (141, 146, 127), (200, 202, 189)
+# Seitenhintergrund von GitHub, damit die runden Ecken im GIF (nur 1 Bit Transparenz) sauber sind
+GH_BG = {"dark": (13, 17, 23), "light": (255, 255, 255)}
 
 # Die vier Hauptwerke, Texte wie auf der Seite (Abschnitt "Featured")
 OPERA = [
-    dict(slug="poly-battle", art="hex", kicker="Opus I · Strategy · JavaScript", title="Poly Battle",
+    dict(slug="poly-battle", glyph="hex", kicker="Strategy, JavaScript", no="No. I · live", title="Poly Battle",
          text="Turn-based conquest on a world of hexagons, in low-poly 3D, against AI opponents with their own personality.",
-         status="Live", action="Play"),
-    dict(slug="wallpapers", art="frames", kicker="Opus VII · Collection · Python", title="Wallpapers",
+         action="Play"),
+    dict(slug="wallpapers", glyph="frames", kicker="Collection, Python", no="No. VII · live", title="Wallpapers",
          text="A growing collection of engraved and generated iPad wallpapers, in landscape and portrait.",
-         status="Live", action="Open"),
-    dict(slug="dither-workshop", art="pixels", kicker="Opus VI · Tool · JavaScript", title="Dither Workshop",
+         action="Open"),
+    dict(slug="dither-workshop", glyph="dots", kicker="Tool, JavaScript", no="No. VI · live", title="Dither Workshop",
          text="1-bit dither and ASCII art editor in the browser: turn any image into dots, blocks, Braille or characters.",
-         status="Live", action="Open"),
-    dict(slug="satisfactory", art="rack", kicker="Opus IV · iPhone · Swift", title="Satisfactory Server App",
+         action="Open"),
+    dict(slug="satisfactory", glyph="power", kicker="iPhone app, Swift", no="No. IV · repository", title="Satisfactory Server",
          text="Native SwiftUI iPhone app for your own Satisfactory server: overview, power monitoring and controls.",
-         status="Repository", action="Code"),
+         action="Code"),
 ]
 
 HEADS = [
-    dict(slug="featured", kicker="Opera maiora", title="Featured", mark="IV", button="All repositories"),
-    dict(slug="index", kicker="Index operum", title="Index", mark="VII", button="Install commands"),
+    dict(slug="featured", title="Featured", spoken="four things I'm proud of", button="All repositories"),
+    dict(slug="index", title="Index", spoken="every project, with commands", button="Install commands"),
 ]
 
-
-# ---------- Farben ----------
-def hsl(h, s, l):
-    r, g, b = colorsys.hls_to_rgb(h / 360, l / 100, s / 100)
-    return (round(r * 255), round(g * 255), round(b * 255))
-
-
-def hexrgb(s):
-    return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
-
-
-def mix(a, b, t):
-    """Wie color-mix(in srgb, a t%, b)."""
-    return tuple(round(a[i] * t + b[i] * (1 - t)) for i in range(3))
+# Glyphen in einem Feld von 100 x 100, wie die Kacheln auf jorven.de (Linien und Kreise)
+GLYPHS = {
+    "hex": dict(lines=[[(50, 6), (88, 28), (88, 72), (50, 94), (12, 72), (12, 28), (50, 6)],
+                       [(50, 30), (69, 41), (69, 63), (50, 74), (31, 63), (31, 41), (50, 30)]]),
+    "frames": dict(lines=[[(4, 22), (30, 22), (30, 76), (4, 76), (4, 22)], [(37, 14), (63, 14), (63, 76), (37, 76), (37, 14)],
+                          [(70, 22), (96, 22), (96, 76), (70, 76), (70, 22)],
+                          [(8, 64), (15, 52), (19, 58), (26, 48)], [(41, 62), (48, 40), (53, 50), (59, 34)], [(74, 60), (81, 54), (86, 60), (92, 50)],
+                          [(0, 88), (100, 88)]]),
+    "dots": dict(circles=[(25, 25, 9), (55, 25, 6), (80, 25, 3), (25, 55, 6), (55, 55, 3), (25, 82, 3)]),
+    "power": dict(lines=[[(4, 70), (16, 60), (26, 66), (38, 40), (50, 50), (62, 24), (74, 36), (84, 30), (96, 44)], [(4, 88), (96, 88)]],
+                  circles=[(62, 24, 4)], dashed=[(4, 14), (96, 14)]),
+}
 
 
-class Palette:
-    """Dieselben Werte wie die CSS-Variablen der Seite."""
+class Brand:
+    """Lädt tools/brand.py aus dem Portfolio-Repo und die Schriften von dort."""
 
-    def __init__(self, theme, accent):
-        h, acc, on = ACCENTS[accent]
-        self.theme = theme
-        self.accent = hexrgb(acc)
-        if theme == "dark":
-            self.ink, self.ink2, self.line = hsl(h, 48, 11), hsl(h, 48, 15), hsl(h, 38, 27)
-            self.paper, self.muted = hsl(h, 45, 94), hsl(h, 30, 72)
-            self.soft = mix(self.accent, (255, 255, 255), 0.55)
-            self.acctext = mix(self.accent, self.paper, 0.60)
-        else:
-            self.ink, self.ink2, self.line = hsl(h, 62, 89), hsl(h, 55, 83), hsl(h, 35, 68)
-            self.paper, self.muted = hsl(h, 55, 12), hsl(h, 25, 31)
-            self.soft = mix(self.accent, self.paper, 0.60)
-            self.acctext = mix(self.accent, self.paper, 0.40)
-        self.on_accent = hexrgb(on) if on else hsl(h, 60, 9)
+    def __init__(self, portfolio):
+        sys.path.insert(0, str(portfolio / "tools"))
+        import brand  # noqa: E402
+        self.b = brand
+        self.fonts = portfolio / "fonts"
+
+    def mona(self, px, wdth=75, wght=900):
+        return self.b.mona(round(px * S), wdth, wght)
+
+    def inter(self, px, wght=500):
+        return self.b.inter(round(px * S), wght)
+
+    def serif(self, px):
+        return ImageFont.truetype(str(self.fonts / "instrument-serif-latin-400-italic.woff2"), round(px * S))
 
 
-# ---------- Zeichenfläche in CSS-Pixeln ----------
+# ---------- Zeichenhilfen in CSS-Pixeln ----------
 class Canvas:
     def __init__(self, w, h, bg=None):
         self.w, self.h = w, h
         self.im = Image.new("RGBA", (w * S, h * S), (*bg, 255) if bg else (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.im)
 
-    def rect(self, x0, y0, x1, y1, fill=None, outline=None):
-        """Rechteck von (x0, y0) bis ausschließlich (x1, y1); der Rahmen ist 1 CSS-Pixel stark und liegt innen."""
-        box = (x0 * S, y0 * S, x1 * S - 1, y1 * S - 1)
-        self.d.rectangle(box, fill=fill and (*fill, 255), outline=outline and (*outline, 255), width=S)
+    def rrect(self, x0, y0, x1, y1, r, fill=None, outline=None):
+        self.d.rounded_rectangle((x0 * S, y0 * S, x1 * S - 1, y1 * S - 1), radius=r * S,
+                                 fill=fill and (*fill, 255), outline=outline and (*outline, 255), width=S)
 
-    def mask(self, m, x, y, color):
-        """Setzt eine 1-Bit-Maske (ein Wert pro CSS-Pixel) in einer Farbe auf die Fläche."""
-        a = Image.fromarray(np.kron(m, np.ones((S, S), bool)).astype(np.uint8) * 255, "L")
-        self.im.paste(Image.new("RGBA", a.size, (*color, 255)), (x * S, y * S), a)
-
-    def text(self, x, y, s, font, fill, track=0.0, anchor="ls"):
-        """Text an der Grundlinie; track ist die Laufweite in em. Gibt die Breite in CSS-Pixeln zurück."""
-        if not track:
-            self.d.text((x * S, y * S), s, font=font, fill=(*fill, 255), anchor=anchor)
-            return font.getlength(s) / S
-        step = track * font.size
-        for i, ch in enumerate(s):
-            self.d.text((x * S + font.getlength(s[:i]) + i * step, y * S), ch, font=font, fill=(*fill, 255), anchor="ls")
-        return (font.getlength(s) + len(s) * step) / S
-
-    def paste(self, im, x, y):
-        self.im.alpha_composite(im, (round(x * S), round(y * S)))
+    def text(self, x, y, s, font, fill, anchor="ls"):
+        self.d.text((x * S, y * S), s, font=font, fill=(*fill, 255), anchor=anchor)
+        return font.getlength(s) / S
 
 
-def text_width(s, font, track=0.0):
-    return (font.getlength(s) + len(s) * track * font.size) / S
+def arrow(c, x, y, size, color, width=1.6):
+    """Der Pfeil nach rechts oben (↗), den Inter Tight nicht hat. x, y: linke untere Ecke."""
+    w = width * S
+    a, b = (x * S, y * S), ((x + size) * S, (y - size) * S)
+    c.d.line((a, b), fill=(*color, 255), width=round(w))
+    c.d.line(((x + size * .35) * S, (y - size) * S, b[0], b[1]), fill=(*color, 255), width=round(w))
+    c.d.line((b[0], b[1], b[0], (y - size * .35) * S), fill=(*color, 255), width=round(w))
 
 
-class Fonts:
-    def __init__(self, portfolio):
-        self.dir = portfolio / "fonts"
+def pill(c, br, x, y, label, kind, h=34, size=14, right=False):
+    """Pill-Button wie auf jorven.de: kind lime, ink oder line(Farbe). y ist die Oberkante.
+    Gibt die Breite zurück; mit right=True ist x die rechte Kante."""
+    f = br.inter(size, 700)
+    tw = f.getlength(label) / S
+    w = round(tw + 18 + 8 + size * .55 + 18)
+    if right:
+        x -= w
+    if kind == "lime":
+        c.rrect(x, y, x + w, y + h, h / 2, fill=LIME)
+        col = INK
+    elif kind == "ink":
+        c.rrect(x, y, x + w, y + h, h / 2, fill=INK)
+        col = LIME
+    else:
+        col = kind[1]
+        c.d.rounded_rectangle((x * S, y * S, (x + w) * S - 1, (y + h) * S - 1), radius=h / 2 * S, outline=(*col, 255), width=round(1.5 * S))
+    c.text(x + 18, y + h / 2 + size * .36, label, f, col)
+    arrow(c, x + 18 + tw + 8, y + h / 2 + size * .27, size * .55, col)
+    return w
 
-    def _load(self, name, px, weight=None):
-        path = self.dir / name
-        try:
-            f = ImageFont.truetype(str(path), round(px * S))
-        except OSError as e:
-            sys.exit(f"Schrift {path} lässt sich nicht laden ({e}). Pillow braucht FreeType mit WOFF2-Unterstützung: pip install --upgrade pillow")
-        if weight:
-            f.set_variation_by_axes([weight])
-        return f
 
-    def serif(self, px): return self._load("instrument-serif-latin-400-normal.woff2", px)
-    def italic(self, px): return self._load("instrument-serif-latin-400-italic.woff2", px)
-    def mono(self, px): return self._load("ibm-plex-mono-latin-400-normal.woff2", px)
-    def sans(self, px, weight=400): return self._load("inter-tight-latin-wght-normal.woff2", px, weight)
+def topo_layer(br, w, h, cs, alpha, seed):
+    return br.b.topo(w * S, h * S, cs * S, alpha, max(1, round(1.1 * S)), seed=seed)
 
 
 def wrap(s, font, width):
-    """Bricht Text auf eine Breite in CSS-Pixeln um."""
     lines, cur = [], ""
     for word in s.split():
         t = (cur + " " + word).strip()
@@ -164,281 +147,217 @@ def wrap(s, font, width):
     return lines + [cur]
 
 
-def button(c, x_right, y_top, label, fonts, pal, ghost):
-    """Schaltfläche wie .btn auf der Seite, rechtsbündig. Gibt die linke Kante zurück."""
-    f = fonts.mono(11)
-    s = label.upper()
-    w = round(text_width(s, f, 0.14) - 0.14 * 11) + 28
-    x0 = x_right - w
-    if ghost:
-        c.rect(x0, y_top, x_right, y_top + 35, outline=pal.line)
-        c.text(x0 + 14, y_top + 22, s, f, pal.paper, 0.14)
-    else:
-        c.rect(x0, y_top, x_right, y_top + 35, fill=pal.accent)
-        c.text(x0 + 14, y_top + 22, s, f, pal.on_accent, 0.14)
-    return x0
-
-
 def report(path):
-    shown = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-    print("  ", shown, f"{path.stat().st_size / 1024:.0f} kB", flush=True)
+    print("  ", path.relative_to(ROOT) if path.is_relative_to(ROOT) else path, f"{path.stat().st_size / 1024:.0f} kB", flush=True)
 
 
-def save_png(c, path):
-    c.im.save(path, optimize=True)
-    report(path)
+# ---------- Titelbild ----------
+def sig_points(br, box_l, box_t, box_w):
+    """Die Signatur wie im Hero von jorven.de: viewBox -22 -765 2734 910, 7 Grad gedreht."""
+    k = box_w / 2734
+    pts = [((x + 22) * k + box_l, (y + 765) * k + box_t) for x, y in br.b.bezier_points(br.b.SIG, steps=40)]
+    cx, cy = box_l + box_w / 2, box_t + 910 * k / 2
+    a = np.radians(-7)
+    return [(cx + (x - cx) * np.cos(a) - (y - cy) * np.sin(a), cy + (x - cx) * np.sin(a) + (y - cy) * np.cos(a)) for x, y in pts]
 
 
-# ---------- Logo aus favicon.svg ----------
-def logo(px, pal, svg_path):
-    """Zeichnet das Ikosaeder-Signet der Seite (favicon.svg) ohne den Hintergrund."""
-    ss = 4
-    n = px * S * ss
-    k = n / 64
-    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    svg = svg_path.read_text(encoding="utf-8")
-    pts = lambda s: [tuple(float(v) * k for v in p.split(",")) for p in s.split()]
-    for p, pat in re.findall(r'<polygon points="([^"]+)" fill="url\(#(d2?)\)"', svg):
-        d.polygon(pts(p), fill=(*pal.accent, 255 if pat == "d2" else 150))
-    m = re.search(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"[^>]*stroke-width="([\d.]+)"', svg)
-    cx, cy, r, sw = (float(v) * k for v in m.groups())
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(*pal.accent, 255), width=round(sw))
-    g = re.search(r'<g [^>]*stroke-width="([\d.]+)"[^>]*>(.*?)</g>', svg, re.S)
-    w = round(float(g.group(1)) * k)
-    ink = (*pal.paper, 255)
-    segs = [pts(p) + pts(p)[:1] for p in re.findall(r'<polygon points="([^"]+)"/>', g.group(2))]
-    segs += [[(float(a) * k, float(b) * k), (float(c_) * k, float(e) * k)]
-             for a, b, c_, e in re.findall(r'<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/>', g.group(2))]
-    for seg in segs:
-        d.line(seg, fill=ink, width=w, joint="curve")
-        for x, y in seg:
-            d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=ink)
-    return im.resize((px * S, px * S), Image.LANCZOS)
+def build_hero(br, theme, out):
+    W, H = DW - 2 * PAD, 420
+    base = Canvas(W, H, GH_BG[theme])
+    panel = Canvas(W, H)
+    panel.rrect(0, 0, W, H, 26, fill=INK)
+    panel.im.alpha_composite(topo_layer(br, W, H, 10, 52, seed=2.1))
+    # Name unten, so breit wie das Panel
+    f = br.mona(300)
+    px = 300
+    while f.getlength("JORVEN") / S > W - 2 * 26:
+        px -= 2
+        f = br.mona(px)
+    panel.text(22, H - 92, "JORVEN", f, LIME)
+    panel.text(28, 44, "Abitur student in Berlin", br.inter(13, 500), (201, 205, 189))
+    t = "Browser games, tools, experiments"
+    panel.text(W - 28 - br.inter(13, 500).getlength(t) / S, 44, t, br.inter(13, 500), (201, 205, 189))
+    fl = br.inter(19, 600)
+    for n, line in enumerate(["I build games you can play in the", "browser. On a laptop and on a phone."]):
+        panel.text(28, H - 58 + n * 23, line, fl, PAPER)
+    pill(panel, br, W - 28, H - 66, "jorven.de", "lime", h=40, size=16, right=True)
+    # Ecken außerhalb des Panels in GitHub-Hintergrundfarbe
+    mask = Image.new("L", panel.im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, W * S - 1, H * S - 1), radius=26 * S, fill=255)
+    base.im.paste(panel.im, (0, 0), mask)
 
-
-# ---------- Titelfigur: Säule, Strahlen, drehendes Ikosaeder ----------
-CAM = dict(cam=(0.9, 0.3, 7.2), target=(0, -0.35, 0), fov=0.95, light=(-0.7, 0.9, 0.7))
-FIG_H = 356       # Höhe der Figur in CSS-Pixeln (auf der Seite: 725)
-
-
-def scene_column(R):
-    def f(p):
-        col = R.sd_fluted(R.T(p, 0, -0.95, 0), 0.34, 0.95, n=18, depth=0.04)
-        cap = R.sd_box(R.T(p, 0, 0.06, 0), np.array([0.48, 0.06, 0.48]))
-        echinus = R.sd_cyl(R.T(p, 0, -0.02, 0), 0.42, 0.04)
-        base = R.sd_box(R.T(p, 0, -1.95, 0), np.array([0.55, 0.07, 0.55]))
-        base2 = R.sd_box(R.T(p, 0, -2.07, 0), np.array([0.7, 0.06, 0.7]))
-        return np.minimum.reduce([col, cap, echinus, base, base2])
-    return f
-
-
-def scene_ico(R, angle):
-    def f(p):
-        q = R.rot_y(R.rot_x(R.rot_y(R.T(p, 0, 1.05, 0), 0.5), 0.35), angle)
-        ico = R.sd_poly(q, 0.62, R.ICO_N)
-        ring = R.sd_torus(R.rot_x(R.rot_z(R.T(p, 0, 1.05, 0), 0.35), 1.25), 1.05, 0.018)
-        ring2 = R.sd_torus(R.rot_x(R.rot_z(R.T(p, 0, 1.05, 0), -0.5), 1.0), 1.25, 0.012)
-        return np.minimum.reduce([ico, ring, ring2])
-    return f
-
-
-def engrave(R, v, k, off=(0, 0), period=4.0):
-    """Kupferstich-Linienraster wie engrave_layer() der Seite, aber im Entwurfsmaßstab:
-    k ist das Verhältnis zur Originalgröße, damit die Wellen zur Figur passen."""
-    obj = ~np.isnan(v)
-    vv = np.nan_to_num(v)
-    h, w = v.shape
-    ys, xs = np.mgrid[off[1]:off[1] + h, off[0]:off[0] + w]
-    X, Y = xs * k, ys * k
-    phase = (Y + 6 * np.sin(X / 37.0) + 3 * np.sin(X / 11.0 + Y / 23.0)) / (period * k)
-    m = (np.abs(phase - np.round(phase)) < vv ** 0.9 * 0.5) & obj
-    m |= (np.clip((vv - 0.75) * 3, 0, 1) > R.BAYER[ys % 8, xs % 8]) & obj      # Glanzlichter
-    edge = R.binary_dilation(obj, iterations=1) & ~obj                          # Kontur
-    return m | edge, obj
-
-
-def rays(w, h, cx, cy, lmax, n=96, seed=1, r0=14):
-    """Strahlenkranz wie rays() in render.py, aber mit frei wählbarer Länge
-    (dort hängt die Länge an der Bildgröße, und die längsten Strahlen enden am Bildrand)."""
-    rng = np.random.default_rng(seed)
-    ys, xs = np.mgrid[0:h, 0:w]
-    ang = np.arctan2(ys - cy, xs - cx)
-    rad = np.hypot(xs - cx, ys - cy)
-    m = np.zeros((h, w), bool)
-    for a in np.linspace(-np.pi, np.pi, n, endpoint=False) + rng.normal(0, 0.01, n):
-        width = 0.0025 + 0.004 * rng.random()
-        length = rng.uniform(0.45, 1.0) * lmax
-        m |= (np.abs(np.angle(np.exp(1j * (ang - a)))) < width * 120 / np.maximum(rad, 1)) & (rad < length) & (rad > r0)
-    return m
-
-
-def render_figure(R):
-    """Rendert die Figur einmal; die Farben kommen später dazu."""
-    k = 725 / FIG_H
-    W, H = round(760 / k), round(900 / k)
-    print("Titelfigur: Säule", flush=True)
-    col_m, col_obj = engrave(R, R.render(scene_column(R), W, H, **CAM), k)
-    v0 = R.render(scene_ico(R, 0.0), W, H, **CAM)
-    ys, xs = np.where(~np.isnan(v0))
-    x0, x1, y0, y1 = max(0, xs.min() - 4), min(W, xs.max() + 5), max(0, ys.min() - 4), min(FIG_H, ys.max() + 5)
-    win = (x0, y0, x1 - x0, y1 - y0)
+    pts = sig_points(br, W * .2, H * .31 - 910 * (W * .6 / 2734) / 2, W * .6)
+    pts = [(x * S, y * S) for x, y in pts]
+    seg = np.hypot(*np.diff(np.array(pts), axis=0).T)
+    cum = np.concatenate([[0], np.cumsum(seg)])
+    steps = 16
     frames = []
-    for i in range(FRAMES):
-        ang = np.pi * i / FRAMES    # halbe Umdrehung: die Achse ist zweizählig, die Schleife schließt nahtlos
-        m, obj = engrave(R, R.render(scene_ico(R, ang), W, H, crop=win, **CAM), k, off=(x0, y0))
-        frames.append((m, R.binary_dilation(obj, iterations=2)))
-        print(f"Titelfigur: Bild {i + 1} von {FRAMES}", flush=True)
-    return dict(W=W, col=col_m[:FIG_H], col_obj=col_obj[:FIG_H], win=win, frames=frames, center=(W * 0.5, H * 0.3))
+    for i in range(steps + 1):
+        im = base.im.copy()
+        upto = cum[-1] * i / steps
+        part = [p for p, l in zip(pts, cum) if l <= upto]
+        if len(part) > 1:
+            layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            br.b.stroke(ImageDraw.Draw(layer), part, 4.2 * S, (*PAPER, 255))
+            # der Strich bleibt im Panel
+            layer.putalpha(Image.fromarray(np.minimum(np.array(layer.getchannel("A")), np.array(mask))))
+            im.alpha_composite(layer)
+        frames.append(im.convert("RGB"))
 
-
-def build_hero(R, fig, fonts, pal, portfolio, out):
-    W, H = DW - 2 * PAD, 400      # ohne Rand (ein GIF kennt keine weichen Kanten), im README mit width="794"
-    c = Canvas(W, H, pal.ink)
-
-    # Rasterverlauf am unteren Rand
-    ys, xs = np.mgrid[0:H, 0:W]
-    t = np.clip((ys - 0.55 * H) / (0.45 * H), 0, 1)
-    c.mask((t ** 1.6 * 0.3) > R.BAYER[ys % 8, xs % 8], 0, 0, pal.accent)
-
-    # Figur rechts: Strahlen (um die Säule ausgespart), dann die Säule
-    fx, fy = W - 392, 28
-    glory = rays(W, H, fx + fig["center"][0], fy + fig["center"][1], lmax=250)
-    keep = np.zeros((H, W), bool)
-    keep[fy:fy + FIG_H, fx:fx + fig["W"]] = R.binary_dilation(fig["col_obj"], iterations=3)
-    c.mask(glory & ~keep, 0, 0, pal.accent)
-    c.mask(fig["col"], fx, fy, pal.paper)
-
-    # feiner Rahmen
-    c.rect(9, 9, W - 9, H - 9, outline=pal.line)
-
-    # Schrift links
-    c.text(37, 64, "OFFICINA HJORVEN · BERLIN", fonts.mono(11), pal.muted, 0.18)
-    c.text(34, 148, "Games,", fonts.serif(84), pal.paper)
-    c.text(34, 222, "apps and", fonts.serif(84), pal.paper)
-    c.text(34, 296, "clocks", fonts.italic(84), pal.soft)
-    c.paste(logo(28, pal, portfolio / "favicon.svg"), 37, 335)
-    c.text(77, 354, "HJORVEN.GITHUB.IO", fonts.mono(12), pal.paper, 0.16)
-
-    # Einzelbilder: Unterlage in Hintergrundfarbe (verdeckt die Strahlen), darauf die Striche
-    base = np.array(c.im.convert("RGB"))
-    wx, wy, ww, wh = fig["win"]
-    box = np.s_[(fy + wy) * S:(fy + wy + wh) * S, (fx + wx) * S:(fx + wx + ww) * S]
-    big = lambda m: np.kron(m, np.ones((S, S), bool))
-    frames = []
-    for m, knock in fig["frames"]:
-        a = base.copy()
-        a[box][big(knock)] = pal.ink
-        a[box][big(m)] = pal.paper
-        frames.append(Image.fromarray(a, "RGB"))
-
-    # Gemeinsame Farbtabelle: 64 Töne reichen für die geglättete Schrift; die Flächenfarben bleiben exakt
-    table = np.array(frames[0].quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    # Gemeinsame Farbtabelle: 64 Töne reichen für die Kanten, die Flächenfarben bleiben exakt
+    table = np.array(frames[-1].quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
                      .getpalette()[:64 * 3], int).reshape(-1, 3)
     used = set()
-    for key in (pal.ink, pal.paper, pal.accent, pal.soft, pal.muted, pal.line):
-        d = np.abs(table - np.array(key)).sum(1)
-        d[list(used)] = 10 ** 6
-        table[d.argmin()] = key
-        used.add(int(d.argmin()))
-    pal_im = Image.new("P", (1, 1))
-    pal_im.putpalette(table.flatten().tolist())
-    q = [im.quantize(palette=pal_im, dither=Image.Dither.NONE) for im in frames]
-    path = out / f"hero-{pal.theme}.gif"
-    q[0].save(path, save_all=True, append_images=q[1:], duration=FRAME_MS, loop=0, disposal=1, optimize=False)
+    for key in (INK, LIME, PAPER, GH_BG[theme], (201, 205, 189)):
+        dist = np.abs(table - np.array(key)).sum(1)
+        dist[list(used)] = 10 ** 6
+        table[dist.argmin()] = key
+        used.add(int(dist.argmin()))
+    pal = Image.new("P", (1, 1))
+    pal.putpalette(table.flatten().tolist())
+    q = [im.quantize(palette=pal, dither=Image.Dither.NONE) for im in frames]
+    path = out / f"hero-{theme}.gif"
+    # ohne loop-Angabe spielt das GIF einmal ab und bleibt auf dem letzten Bild stehen
+    q[0].save(path, save_all=True, append_images=q[1:], duration=[700] + [70] * (steps - 1) + [1000], disposal=1, optimize=False)
     report(path)
 
 
 # ---------- Karten ----------
-def card_art(R, mask_path, w, h, top, seed):
-    """Nimmt die Gravur der Seite (240 x 240 Punkte) und setzt das Hintergrundkorn seitlich fort."""
-    a = np.array(Image.open(mask_path).getchannel("A"))[::2, ::2] > 127
-    ox = (w - a.shape[1]) // 2
-    rng = np.random.default_rng(seed)
-    ys, xs = np.mgrid[top:top + h, -ox:w - ox]
-    level = 0.2 + 0.12 * (ys / (a.shape[0] - 1) - 0.5) + rng.normal(0, 0.03, (h, w))
-    m = level > R.BAYER[ys % 8, xs % 8]
-    m[:, ox:ox + a.shape[1]] = a[top:top + h]
-    return m
+def glyph(c, g, x0, y0, size, color, width=2.6):
+    k = size / 100
+    P = lambda p: ((x0 + p[0] * k) * S, (y0 + p[1] * k) * S)
+    w = round(width * S)
+    for line in g.get("lines", []):
+        pts = [P(p) for p in line]
+        c.d.line(pts, fill=(*color, 255), width=w, joint="curve")
+        for x, y in (pts[0], pts[-1]):
+            c.d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=(*color, 255))
+    for cx, cy, r in g.get("circles", []):
+        X, Y = P((cx, cy))
+        c.d.ellipse((X - r * k * S, Y - r * k * S, X + r * k * S, Y + r * k * S), outline=(*color, 255), width=w)
+    if "dashed" in g:
+        (ax, ay), (bx, by) = [P(p) for p in g["dashed"]]
+        n = 18
+        for i in range(n):
+            if i % 2 == 0:
+                c.d.line((ax + (bx - ax) * i / n, ay, ax + (bx - ax) * (i + 1) / n, by), fill=(*PAPER, 255), width=max(1, w // 2))
 
 
-def build_card(R, o, i, fonts, pal, portfolio, out):
-    W, H, AH = DW // 2, 356, 180
+def build_card(br, o, i, theme, out):
+    W, H, VH = DW // 2, 372, 160
     c = Canvas(W, H)
-    c.rect(PAD, 0, W - PAD, H, fill=pal.ink2, outline=pal.line)
-    c.mask(card_art(R, portfolio / "img" / f"{o['art']}.png", W - 2 * PAD - 2, AH, 30, 20 + i), PAD + 1, 1, pal.accent)
-    x, xr = PAD + 19, W - PAD - 19
-    c.text(x, AH + 27, o["kicker"].upper(), fonts.mono(10.5), pal.muted, 0.18)
-    c.text(x, AH + 63, o["title"], fonts.serif(30), pal.paper)
-    f = fonts.sans(14)
+    x0, x1 = PAD, W - PAD
+    c.rrect(x0, 0, x1, H, 22, fill=CARD, outline=LINE)
+    # Bildfläche mit Höhenlinien und Glyphe
+    vl, vt, vr, vb = x0 + 12, 12, x1 - 12, 12 + VH
+    vis = Canvas(vr - vl, VH)
+    vis.rrect(0, 0, vr - vl, VH, 14, fill=DEEP)
+    m = Image.new("L", vis.im.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, vis.im.size[0] - 1, vis.im.size[1] - 1), radius=14 * S, fill=255)
+    t = topo_layer(br, vr - vl, VH, 9, 70, seed=3.0 + i * 1.7)
+    t.putalpha(Image.fromarray(np.minimum(np.array(t.getchannel("A")), np.array(m))))
+    vis.im.alpha_composite(t)
+    gs = 104
+    glyph(vis, GLYPHS[o["glyph"]], (vr - vl - gs) / 2, (VH - gs) / 2, gs, LIME)
+    c.im.alpha_composite(vis.im, (vl * S, vt * S))
+    # Text
+    x, xr = x0 + 22, x1 - 22
+    fc = br.inter(12, 500)
+    c.text(x, vb + 30, o["kicker"], fc, MUTE)
+    c.text(xr - fc.getlength(o["no"]) / S, vb + 30, o["no"], fc, MUTE)
+    ft = br.mona(40)
+    c.text(x - 1, vb + 76, o["title"].upper(), ft, LIME)
+    f = br.inter(14, 400)
     for n, line in enumerate(wrap(o["text"], f, xr - x)[:2]):
-        c.text(x, AH + 89 + n * 21, line, f, pal.muted)
-    yb = AH + 122
-    live = o["status"] == "Live"
-    fs = fonts.mono(10)
-    s = o["status"].upper()
-    sw = round(text_width(s, fs, 0.16) - 0.16 * 10) + 14
-    c.rect(x, yb + 7, x + sw, yb + 28, fill=pal.accent if live else None, outline=None if live else pal.line)
-    c.text(x + 7, yb + 21, s, fs, pal.on_accent if live else pal.paper, 0.16)
-    button(c, xr, yb, o["action"], fonts, pal, ghost=not live)
-    save_png(c, out / f"opus-{o['slug']}-{pal.theme}.png")
+        c.text(x, vb + 104 + n * 20, line, f, (217, 218, 205))
+    yb = H - 56
+    c.rrect(x, yb - 12, xr, yb - 11, 0, fill=LINE)
+    w = pill(c, br, x, yb, o["action"], "lime")
+    if o["action"] != "Code":
+        pill(c, br, x + w + 8, yb, "Code", ("line", PAPER))
+    path = out / f"opus-{o['slug']}-{theme}.png"
+    c.im.save(path, optimize=True)
+    report(path)
 
 
 # ---------- Überschriften ----------
-def build_head(hd, fonts, pal, out):
-    W, H = DW, 84
+def marker(c, x0, y0, x1, y1):
+    """Der Lime-Strich hinter einem Wort wie .mark auf jorven.de (Bogen M2 25 Q50 2 98 25)."""
+    pts = []
+    for s in np.linspace(0, 1, 60):
+        bx = (1 - s) ** 2 * 2 + 2 * (1 - s) * s * 50 + s * s * 98
+        by = (1 - s) ** 2 * 25 + 2 * (1 - s) * s * 2 + s * s * 25
+        pts.append(((x0 + (x1 - x0) * bx / 100) * S, (y0 + (y1 - y0) * by / 40) * S))
+    return pts
+
+
+def build_head(br, hd, theme, out):
+    W, H = DW, 132
     c = Canvas(W, H)
-    c.text(PAD, 12, hd["kicker"].upper(), fonts.mono(11), pal.muted, 0.18)
-    w = c.text(PAD - 2, 70, hd["title"], fonts.serif(56), pal.paper)
-    c.text(PAD + w + 4, 43, hd["mark"], fonts.mono(12), pal.acctext)
-    button(c, W - PAD, 41, hd["button"], fonts, pal, ghost=True)
-    save_png(c, out / f"head-{hd['slug']}-{pal.theme}.png")
+    dark = theme == "dark"
+    ft = br.mona(76)
+    word = hd["title"].upper()
+    tw = ft.getlength(word) / S
+    if not dark:
+        layer = Image.new("RGBA", c.im.size, (0, 0, 0, 0))
+        br.b.stroke(ImageDraw.Draw(layer), marker(c, PAD + 12, 30, PAD + tw - 12, 76), 34 * S, (*LIME, 255))
+        c.im.alpha_composite(layer)
+    c.text(PAD - 2, 76, word, ft, LIME if dark else INK)
+    c.text(PAD, 118, hd["spoken"], br.serif(34), PAPER if dark else INK)
+    pill(c, br, W - PAD, 88, hd["button"], ("line", PAPER if dark else INK), right=True)
+    path = out / f"head-{hd['slug']}-{theme}.png"
+    c.im.save(path, optimize=True)
+    report(path)
 
 
 # ---------- Fußzeile ----------
-def build_foot(fonts, pal, out):
-    W, H = DW, 180
+def build_foot(br, theme, out):
+    W, H = DW, 250
     c = Canvas(W, H)
-    c.rect(PAD, 0, W - PAD, 1, fill=pal.line)
-    f = fonts.serif(160)
-    c.d.text((W * S / 2, 138 * S), "HJORVEN", font=f, anchor="ms", fill=(0, 0, 0, 0), stroke_width=S, stroke_fill=(*pal.line, 255))
-    fm = fonts.mono(10)
-    c.text(PAD, 172, "OFFICINA HJORVEN · MMXXVI", fm, pal.muted, 0.16)
-    s = "HJORVEN.GITHUB.IO"
-    c.text(W - PAD - text_width(s, fm, 0.16) + 0.16 * 10, 172, s, fm, pal.muted, 0.16)
-    save_png(c, out / f"foot-{pal.theme}.png")
+    dark = theme == "dark"
+    fg = PAPER if dark else INK
+    c.rrect(PAD, 0, W - PAD, 1, 0, fill=LINE if dark else (208, 215, 222))
+    # Signatur, groß und in Lime wie im Kontaktbereich (im hellen Thema in Tinte)
+    k = 0.2
+    pts = [((x + 22) * k * S + 2 * S, (y + 765) * k * S + 16 * S) for x, y in br.b.bezier_points(br.b.SIG, steps=40)]
+    layer = Image.new("RGBA", c.im.size, (0, 0, 0, 0))
+    br.b.stroke(ImageDraw.Draw(layer), pts, 3.4 * S, (*(LIME if dark else INK), 255))
+    c.im.alpha_composite(layer)
+    fd = br.mona(64)
+    w = c.text(PAD + 230, 150, "SAY", fd, fg)
+    c.text(PAD + 230 + w + 10, 150, "hi", br.serif(68), LIME if dark else INK)
+    c.text(PAD + 232, 180, "Found a bug, or want a round of Poly Battle online? Write me.", br.inter(14, 400), SOFT if dark else (87, 96, 106))
+    x = PAD + 232
+    x += pill(c, br, x, 198, "jorven.de", "lime") + 8
+    pill(c, br, x, 198, "Portfolio", ("line", fg))
+    f = br.inter(12, 500)
+    c.text(PAD, H - 6, "Jorven, Berlin, 2026", f, MUTE)
+    t = "hjorven.github.io"
+    c.text(W - PAD - f.getlength(t) / S, H - 6, t, f, MUTE)
+    path = out / f"foot-{theme}.png"
+    c.im.save(path, optimize=True)
+    report(path)
 
 
 def main():
     ap = argparse.ArgumentParser(description="Baut die Grafiken für das GitHub-Profil.")
     ap.add_argument("portfolio", type=Path, help="Pfad zum geklonten Repo hjorven.github.io")
-    ap.add_argument("--accent", default="cobalt", choices=sorted(ACCENTS), help="Akzentfarbe wie auf der Seite")
     ap.add_argument("--out", type=Path, default=ROOT / "assets")
-    ap.add_argument("--skip-hero", action="store_true", help="Titelbild auslassen (das Rendern dauert etwa eine Minute)")
     args = ap.parse_args()
     portfolio = args.portfolio.resolve()
-    if not (portfolio / "tools" / "render.py").is_file():
-        sys.exit(f"{portfolio} sieht nicht nach dem Portfolio-Repo aus (tools/render.py fehlt).")
+    if not (portfolio / "tools" / "brand.py").is_file():
+        sys.exit(f"{portfolio} sieht nicht nach dem Portfolio-Repo aus (tools/brand.py fehlt).")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-
-    # render.py liest beim Import seinen Ausgabeordner aus sys.argv (so macht es auch hero_layers.py)
-    sys.argv = [sys.argv[0], str(out)]
-    sys.path.insert(0, str(portfolio / "tools"))
-    import render as R
-
-    fonts = Fonts(portfolio)
-    fig = None if args.skip_hero else render_figure(R)
+    br = Brand(portfolio)
     for theme in ("dark", "light"):
-        pal = Palette(theme, args.accent)
         print(f"Thema {theme}", flush=True)
-        if fig:
-            build_hero(R, fig, fonts, pal, portfolio, out)
+        build_hero(br, theme, out)
         for i, o in enumerate(OPERA):
-            build_card(R, o, i, fonts, pal, portfolio, out)
+            build_card(br, o, i, theme, out)
         for hd in HEADS:
-            build_head(hd, fonts, pal, out)
-        build_foot(fonts, pal, out)
+            build_head(br, hd, theme, out)
+        build_foot(br, theme, out)
     print("Fertig.")
 
 
