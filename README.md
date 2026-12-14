@@ -60,14 +60,13 @@
 
 | No. | Project | What it is | Made with | Links |
 |--:|:--|:--|:--|:--|
-| 04 | **Warfront** | My own version of OpenFront.io on a real world map, with five bot nations, alliances and betrayal | JavaScript | [Play](https://hjorven.github.io/warfront-pages/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/warfront-pages) |
-| 05 | **Gridscape** | Turns any GitHub profile into a 3D skyline of its contributions | Three.js | [Play](https://hjorven.github.io/gridscape/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/gridscape) |
-| 06 | **Dither Workshop** | Turns images into Braille, block or ASCII art, then you can draw on them | JavaScript | [Open](https://hjorven.github.io/dither-werkstatt/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/dither-werkstatt) |
-| 07 | **Fahrtenbuch** | A trip log for my family's cars, for iPhone and Android | SwiftUI, Kotlin | [Code](https://github.com/hjorven/Fahrtenbuch-App) |
-| 08 | **Satisfactory Server** | Check and control a Satisfactory server from an iPhone | SwiftUI | [Code](https://github.com/hjorven/Satisfactory-Server-App) |
-| 09 | **RSSI-Locator** | Finds devices at home from their radio signal, using two or more Pico boards | Python, MicroPython | [Code](https://github.com/hjorven/RSSI-Locator) |
-| 10 | **Plattenspieler** | A turntable look for Spotify | Spicetify, TypeScript | [Code](https://github.com/hjorven/spicetify-plattenspieler) |
-| 11 | **Bad Apple Earth** | The Bad Apple!! video, rebuilt from real satellite images | Python, OpenCL | [Code](https://github.com/hjorven/bad-apple-earth) |
+| 04 | **Gridscape** | Turns any GitHub profile into a 3D skyline of its contributions | Three.js | [Play](https://hjorven.github.io/gridscape/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/gridscape) |
+| 05 | **Dither Workshop** | Turns images into Braille, block or ASCII art, then you can draw on them | JavaScript | [Open](https://hjorven.github.io/dither-werkstatt/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/dither-werkstatt) |
+| 06 | **Fahrtenbuch** | A trip log for my family's cars, for iPhone and Android | SwiftUI, Kotlin | [Code](https://github.com/hjorven/Fahrtenbuch-App) |
+| 07 | **Satisfactory Server** | Check and control a Satisfactory server from an iPhone | SwiftUI | [Code](https://github.com/hjorven/Satisfactory-Server-App) |
+| 08 | **RSSI-Locator** | Finds devices at home from their radio signal, using two or more Pico boards | Python, MicroPython | [Code](https://github.com/hjorven/RSSI-Locator) |
+| 09 | **Plattenspieler** | A turntable look for Spotify | Spicetify, TypeScript | [Code](https://github.com/hjorven/spicetify-plattenspieler) |
+| 10 | **Bad Apple Earth** | The Bad Apple!! video, rebuilt from real satellite images | Python, OpenCL | [Code](https://github.com/hjorven/bad-apple-earth) |
 
 </div>
 
