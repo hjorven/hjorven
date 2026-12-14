@@ -24,25 +24,28 @@
 
 <p align="center">
   <a href="https://poly.jorven.de/"><img src="assets/card-poly-battle.svg" width="800"
-    alt="No. 01, Poly Battle, strategy game in low-poly 3D. Turn-based conquest on a map of hexagons, against the AI, with friends on one device, or online with a link. 12 tribes, 27 units, 45 technologies, 13 campaign missions. The hard part: the 3D models. There are no model files, every unit, building and tree is put together in code from simple Three.js shapes. Play"></a>
+    alt="No. 01, Poly Battle, strategy game in low-poly 3D. Turn-based conquest on a map of hexagons, against the AI, with friends on one device, or online with a link. 12 tribes, 25 units, 45 technologies, 13 campaign missions. The hard part: the 3D models. There are no model files, every unit, building and tree is put together in code from simple Three.js shapes."></a>
 </p>
 <p align="center">
+  Turn-based strategy on a hex map in low-poly 3D. Game text in German.<br>
   <a href="https://poly.jorven.de/">Play Poly Battle</a> · <a href="https://github.com/hjorven/Poly-battle-web">Code</a>
 </p>
 
 <p align="center">
   <a href="https://hafenmeister.jorven.de/"><img src="assets/card-hafenmeister.svg" width="800"
-    alt="No. 02, Hafenmeister, cosy building game in 3D. Build a small jetty on a lake behind the dunes up into a seaport on the Baltic. 15 coasts, 78 boat stories, 5 minutes per game day. The hard part: the rendering. Boats switch between three levels of detail, and far ones are drawn together in two calls. Play"></a>
+    alt="No. 02, Hafenmeister, cosy building game in 3D. Build a small jetty on a lake behind the dunes up into a seaport on the Baltic. 15 coasts, 68 boat stories, 5 minutes per game day. The hard part: the rendering. Boats switch between three levels of detail, and moored boats far away share two draw calls."></a>
 </p>
 <p align="center">
+  Build a jetty on a dune lake up into a Baltic seaport. Game text in German.<br>
   <a href="https://hafenmeister.jorven.de/">Play Hafenmeister</a> · <a href="https://github.com/hjorven/hafenmeister">Code</a>
 </p>
 
 <p align="center">
   <a href="https://soundtrail.jorven.de/"><img src="assets/card-soundtrail.svg" width="800"
-    alt="No. 03, Soundtrail, listening stats, beta. Connect stats.fm, Last.fm or ListenBrainz, or import your Spotify history, and see your top artists, tracks, albums, genres and when you listen. 4 data sources. The hard part: making the APIs work together. Open"></a>
+    alt="No. 03, Soundtrail, listening stats, beta. Connect stats.fm, Last.fm or ListenBrainz, or import your Spotify history, and see your top artists, tracks, albums, genres and when you listen. 4 data sources. The hard part: making the APIs work together."></a>
 </p>
 <p align="center">
+  Your listening stats from stats.fm, Last.fm, ListenBrainz or a Spotify export.<br>
   <a href="https://soundtrail.jorven.de/">Open Soundtrail</a> · <a href="https://github.com/hjorven/soundtrail">Code</a>
 </p>
 
@@ -55,7 +58,7 @@
 
 <div align="center">
 
-| No. | Project | | Made with | |
+| No. | Project | What it is | Made with | Links |
 |--:|:--|:--|:--|:--|
 | 04 | **Warfront** | My own version of OpenFront.io on a real world map, with five bot nations, alliances and betrayal | JavaScript | [Play](https://hjorven.github.io/warfront-pages/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/warfront-pages) |
 | 05 | **Gridscape** | Turns any GitHub profile into a 3D skyline of its contributions | Three.js | [Play](https://hjorven.github.io/gridscape/)&nbsp;·&nbsp;[Code](https://github.com/hjorven/gridscape) |

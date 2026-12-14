@@ -45,18 +45,18 @@ FEATURED = [
     dict(slug="poly-battle", motif="poly", kicker="Strategy game, low-poly 3D", no="01", title="Poly Battle",
          text="Turn-based conquest on a map of hexagons. Found cities, research technologies and take the whole map, "
               "against the AI, with friends on one device, or online with a link.",
-         nums=[("12", "tribes"), ("27", "units"), ("45", "technologies"), ("13", "campaign missions")],
+         nums=[("12", "tribes"), ("25", "units"), ("45", "technologies"), ("13", "campaign missions")],
          hard="the 3D models",
          why="There are no model files. Every unit, building and tree is put together in code from simple "
-             "Three.js shapes, so it still runs on a phone.",
+             "Three.js shapes with shared materials and flat shading, so it still runs on a phone.",
          play="Play"),
     dict(slug="hafenmeister", motif="harbour", kicker="Cosy building game, 3D", no="02", title="Hafenmeister",
          text="Start with a small jetty on a lake behind the dunes and build it up, stage by stage, into a seaport "
               "on the Baltic. Give the boats a berth and collect the mooring fee.",
-         nums=[("15", "coasts"), ("78", "boat stories"), ("5", "minutes per game day")],
+         nums=[("15", "coasts"), ("68", "boat stories"), ("5", "minutes per game day")],
          hard="the rendering",
          why="A full harbour has more than 100 boats, and drawing each one alone cost about 1,800 draw calls on a "
-             "phone. Now boats switch between three levels of detail, and far ones are drawn together in two calls.",
+             "phone. Now boats switch between three levels of detail, and moored boats far away share just two calls.",
          play="Play"),
     dict(slug="soundtrail", motif="sound", kicker="Listening stats, beta", no="03", title="Soundtrail",
          text="Connect stats.fm, Last.fm or ListenBrainz, or import your Spotify history. You see your top artists, "
@@ -577,8 +577,9 @@ def build_foot(theme):
         p, pw = pill(px, yy, b, "lime" if n == 0 else fg)
         body.append(p)
         px += pw + 8
-    body.append(text(FOOT["left"], 0, h - 6, 12.5, MUTE, INTER[500]))
-    body.append(text(FOOT["right"], w, h - 6, 12.5, MUTE, INTER[500], anchor="end"))
+    small = MUTE if dark else LIGHT_MUTE
+    body.append(text(FOOT["left"], 0, h - 6, 12.5, small, INTER[500]))
+    body.append(text(FOOT["right"], w, h - 6, 12.5, small, INTER[500], anchor="end"))
     write(f"foot-{theme}.svg", svg(w, h, "".join(body), "Say hi"))
 
 

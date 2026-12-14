@@ -1,4 +1,4 @@
-Fonts used on this page, all under the SIL Open Font License 1.1 (https://openfontlicense.org):
+Fonts in this folder, all under the SIL Open Font License 1.1 (full text in OFL.txt):
 - mona.woff2: Mona Sans, Copyright GitHub, Inc. (https://github.com/github/mona-sans)
 - inter-tight.woff2: Inter Tight, Copyright The Inter Project Authors (https://github.com/rsms/inter)
 - serif-italic.woff2: Instrument Serif Italic, Copyright The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)
