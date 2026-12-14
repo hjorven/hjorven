@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://jorven.de/"><img src="assets/hero.svg" width="800"
-    alt="JORVEN in huge acid lime letters over the contour lines of a river valley, a hand-drawn signature writes itself across. Abitur student in Berlin. I build games you can play in the browser. Nothing to install. jorven.de"></a>
+    alt="JORVEN in huge acid lime letters over contour lines, a hand-drawn signature writes itself across. Abitur student in Berlin. I build games you can play in the browser. Nothing to install. jorven.de"></a>
 </p>
 
 <p align="center">
