@@ -4,16 +4,14 @@
     pip install fonttools brotli uharfbuzz
     python3 tools/build.py
 
-Everything it needs is in tools/: the fonts of jorven.de (fonts/), the signature (signature.txt)
-and the Watertrade valley that draws the contour lines in the hero (valley.min.json).
+Everything it needs is in tools/: the fonts of jorven.de (fonts/) and the signature (signature.txt).
+The contour lines come from the same noise as on jorven.de.
 It writes to assets/. All text is turned into outlines, so the images look the same everywhere
 and GitHub does not have to load any font.
 
 Texts and numbers are at the top of this file. They follow jorven.de; when the site changes, change them here.
 """
-import base64
 import io
-import json
 import math
 import re
 from pathlib import Path
@@ -289,26 +287,6 @@ def noise_topo(w, h, cs, seed):
     return contours(F, nx, ny, cs, 0, 0, [.3 + k * .045 for k in range(10)])
 
 
-def valley_topo(w, h):
-    """The contour lines of the real Watertrade valley, cut to cover w x h, like the hero of jorven.de."""
-    d = json.loads((TOOLS / "valley.min.json").read_text())
-    raw = base64.b64decode(d["h"])
-    nx, nz = d["nx"], d["nz"]
-    H = [[raw[j * nx + i] / d["hs"] + d["h0"] for i in range(nx)] for j in range(nz)]
-    cx, cz = nx - 1, nz - 1
-    cs = max(w / cx, h / cz)
-    ox, oy = (w - cx * cs) / 2, (h - cz * cs) / 2
-    flat = [v for row in H for v in row]
-    lo, hi = min(flat), max(flat)
-    levels = [lo + (hi - lo) * (k / 22) ** 1.35 for k in range(1, 22)]
-    lines = contours(H, cx, cz, cs, ox, oy, levels)
-    b = d["b"]
-    sx, sz = cs * cx / (b["maxX"] - b["minX"]), cs * cz / (b["maxZ"] - b["minZ"])
-    rivers = "".join("M" + "L".join(f"{ox + (x - b['minX']) * sx:.1f} {oy + (z - b['minZ']) * sz:.1f}" for x, z in r["pts"])
-                     for r in d["rivers"])
-    return lines, rivers
-
-
 # ---------- signature ----------
 SIG = [l.strip() for l in (TOOLS / "signature.txt").read_text().split("\n") if l.strip()]
 SIG_BOX = (-22, -765, 2734, 910)  # viewBox of the signature on jorven.de
@@ -358,12 +336,11 @@ def write(name, content):
 # ---------- hero ----------
 def build_hero():
     w, h, r = W, 420, 26
-    lines, rivers = valley_topo(w, h)
+    lines = noise_topo(w, h, 10, seed=2.1)
     body = [f'<defs><clipPath id="c"><rect width="{w}" height="{h}" rx="{r}"/></clipPath></defs>',
             f'<rect width="{w}" height="{h}" rx="{r}" fill="{INK}"/>',
             f'<g clip-path="url(#c)" fill="none" stroke="{LIME}" stroke-linejoin="round">'
-            f'<path d="{lines}" stroke-opacity=".2" stroke-width="1"/>'
-            f'<path d="{rivers}" stroke-opacity=".38" stroke-width="1.8" stroke-linecap="round"/></g>']
+            f'<path d="{lines}" stroke-opacity=".24" stroke-width="1"/></g>']
     pad = 28
     size = 300
     while DISPLAY.width("JORVEN", size, TRACK_D) > w - 2 * 22:
